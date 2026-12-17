@@ -183,9 +183,13 @@ export function PrincipalAdminAssignmentsTab({
           {displayDepartments.map((dept) => {
             const resolved = resolveDepartment(dept.$id);
             const canonicalCode = getCanonicalDepartmentCode(dept.$id);
+            const hasValidScopeCode = dept.is_academic
+              ? Boolean(dept.code && /^\d+$/.test(dept.code))
+              : Boolean(dept.code && !/^\d+$/.test(dept.code));
             const deptCode =
-              dept.code ||
+              (hasValidScopeCode ? dept.code : '') ||
               canonicalCode ||
+              dept.code ||
               resolved?.code ||
               dept.$id.replace(/^dept_/, '').toUpperCase();
             const deptAdmins = adminsByDeptId.get(dept.$id) || [];

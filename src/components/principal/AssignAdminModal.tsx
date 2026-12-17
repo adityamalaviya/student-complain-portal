@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, CircleNotch, WarningCircle, CheckSquare, Square } from '@phosphor-icons/react';
 import { apiCreateDepartment, apiUpdateDepartment } from '@/lib/api';
-import { getCanonicalDepartmentCode } from '@/lib/utils';
+import { getCanonicalDepartmentCode, validateDepartmentCodeByScope } from '@/lib/utils';
 import type { Department } from '@/types';
 
 export interface CreateEditDepartmentModalProps {
@@ -46,19 +46,28 @@ export function CreateEditDepartmentModal({
 
       if (mode === 'edit' && department) {
         setName(department.name || '');
+        const effectiveMaintenance = initialScopes
+          ? initialScopes.maintenance
+          : (department.is_maintenance ?? true);
+        const effectiveAcademic = isMaintenanceOnlyDepartment
+          ? false
+          : initialScopes
+          ? initialScopes.academic
+          : (department.is_academic ?? false);
         const canonicalCode = getCanonicalDepartmentCode(department.$id);
-        setCode(department.code || canonicalCode || department.$id.replace(/^dept_/, '').toUpperCase());
+        const rawDeptCode = department.code || '';
+        const hasValidScopeCode = effectiveAcademic
+          ? /^\d+$/.test(rawDeptCode)
+          : Boolean(rawDeptCode && !/^\d+$/.test(rawDeptCode));
+        setCode(
+          (hasValidScopeCode ? rawDeptCode : '') ||
+            canonicalCode ||
+            rawDeptCode ||
+            department.$id.replace(/^dept_/, '').toUpperCase()
+        );
         setAdminEmail(initialAdminEmail || '');
-        setMaintenanceScope(
-          initialScopes ? initialScopes.maintenance : (department.is_maintenance ?? true)
-        );
-        setAcademicScope(
-          isMaintenanceOnlyDepartment
-            ? false
-            : initialScopes
-            ? initialScopes.academic
-            : (department.is_academic ?? false)
-        );
+        setMaintenanceScope(effectiveMaintenance);
+        setAcademicScope(effectiveAcademic);
       } else {
         setName('');
         setCode('');
@@ -93,24 +102,24 @@ export function CreateEditDepartmentModal({
       setFormError('Department name must be at least 2 characters long.');
       return;
     }
-    if (!trimmedCode || trimmedCode.length < 2) {
-      setFormError('Department code must be at least 2 characters long.');
-      return;
-    }
-    if (!/^[A-Z0-9_-]+$/.test(trimmedCode)) {
-      setFormError('Department code must contain only letters, numbers, hyphens, or underscores.');
-      return;
-    }
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setFormError('Please enter a valid administrator email address.');
-      return;
-    }
     if (!maintenanceScope && !academicScope) {
       setFormError('At least one scope (Maintenance or Academic) must be selected.');
       return;
     }
     if (isMaintenanceOnlyDepartment && academicScope) {
       setFormError('Water and Sanitation departments are maintenance-only and cannot be assigned academic scope.');
+      return;
+    }
+    const codeValidation = validateDepartmentCodeByScope(trimmedCode, {
+      academic: academicScope,
+      maintenance: maintenanceScope,
+    });
+    if (!codeValidation.valid) {
+      setFormError(codeValidation.error || 'Invalid department code for selected scope.');
+      return;
+    }
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setFormError('Please enter a valid administrator email address.');
       return;
     }
 
@@ -216,20 +225,34 @@ export function CreateEditDepartmentModal({
 
           {/* Department Code */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Department Code <span className="text-red-500">*</span>
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Department Code <span className="text-red-500">*</span>
+              </label>
+              <span
+                className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                  academicScope
+                    ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
+                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                }`}
+              >
+                {academicScope ? 'Integer (Academic)' : 'String (Maintenance-only)'}
+              </span>
+            </div>
             <input
               type="text"
+              inputMode={academicScope ? 'numeric' : 'text'}
               required
               maxLength={10}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="e.g. CSE, CIVIL, MECH"
+              placeholder={academicScope ? 'e.g. 06, 07, 09, 19' : 'e.g. WATER, SANIT, HOSTEL'}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-2.5 font-mono text-xs uppercase text-slate-900 focus:border-blue-700 focus:outline-hidden dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             />
             <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-              Unique 2-10 character uppercase code used for identification badges.
+              {academicScope
+                ? 'Must be a 2-10 digit integer (e.g. 06, 07, 09, 19) because Academic scope is enabled.'
+                : 'Must be a 2-10 character text string (e.g. WATER, SANIT) because only Maintenance scope is enabled.'}
             </p>
           </div>
 

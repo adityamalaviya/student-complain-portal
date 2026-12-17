@@ -223,4 +223,72 @@ export function getCanonicalDepartmentCode(
   return null;
 }
 
+export interface DepartmentCodeValidationResult {
+  valid: boolean;
+  normalizedCode: string;
+  codeType: 'integer' | 'string';
+  error?: string;
+}
+
+/**
+ * Validates department code format based on administrative scopes:
+ * - Any department with academic scope (academic only or academic & maintenance)
+ *   must use an integer numeric code (2-10 digits, e.g. 06, 07, 09, 19).
+ * - Maintenance-only departments must use a non-numeric string code
+ *   (2-10 characters containing at least one letter, e.g. WATER, SANIT, HOSTEL).
+ */
+export function validateDepartmentCodeByScope(
+  rawCode: string,
+  scopes: { academic: boolean; maintenance: boolean }
+): DepartmentCodeValidationResult {
+  const normalizedCode = rawCode.trim().toUpperCase();
+  const codeType: 'integer' | 'string' = scopes.academic ? 'integer' : 'string';
+
+  if (!normalizedCode || normalizedCode.length < 2 || normalizedCode.length > 10) {
+    return {
+      valid: false,
+      normalizedCode,
+      codeType,
+      error: scopes.academic
+        ? 'Academic department code must be a 2-10 digit integer (e.g. 06, 07, 09, 19).'
+        : 'Maintenance-only department code must be a 2-10 character text string (e.g. WATER, SANIT).',
+    };
+  }
+
+  if (scopes.academic) {
+    if (!/^\d{2,10}$/.test(normalizedCode)) {
+      return {
+        valid: false,
+        normalizedCode,
+        codeType,
+        error:
+          'Departments with Academic scope must store an integer department code (digits only, e.g. 06, 07, 09, 19).',
+      };
+    }
+    return { valid: true, normalizedCode, codeType };
+  }
+
+  if (/^\d+$/.test(normalizedCode)) {
+    return {
+      valid: false,
+      normalizedCode,
+      codeType,
+      error:
+        'Maintenance-only departments must store a text string department code (e.g. WATER, SANIT), not an integer.',
+    };
+  }
+
+  if (!/^(?=.*[A-Z])[A-Z0-9_-]{2,10}$/.test(normalizedCode)) {
+    return {
+      valid: false,
+      normalizedCode,
+      codeType,
+      error:
+        'Maintenance-only department code must be 2-10 characters (A-Z, 0-9, _, -) and include at least one letter.',
+    };
+  }
+
+  return { valid: true, normalizedCode, codeType };
+}
+
 

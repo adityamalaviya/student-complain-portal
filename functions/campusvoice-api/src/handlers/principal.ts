@@ -10,6 +10,7 @@ import {
   readStringField,
   resolveDepartment,
   getCanonicalDepartmentCode,
+  validateDepartmentCodeByScope,
   isAcademicDepartment,
   isMaintenanceDepartment,
   type DatabaseClientLike,
@@ -1272,7 +1273,12 @@ export async function handleCreateDepartment(
   }
 
   const name = typeof data.name === 'string' ? data.name.trim() : '';
-  const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
+  const code =
+    typeof data.code === 'number'
+      ? String(data.code).trim().toUpperCase()
+      : typeof data.code === 'string'
+      ? data.code.trim().toUpperCase()
+      : '';
   const adminEmail = typeof data.admin_email === 'string' ? data.admin_email.trim().toLowerCase() : '';
   const rawScopes = typeof data.scopes === 'object' && data.scopes !== null ? (data.scopes as Record<string, unknown>) : {};
   const isMaintenance = Boolean(rawScopes.maintenance);
@@ -1289,11 +1295,26 @@ export async function handleCreateDepartment(
     );
   }
 
-  if (!code || code.length < 2 || code.length > 10 || !/^[A-Z0-9_-]+$/.test(code)) {
+  if (!isMaintenance && !isAcademic) {
     return res.json(
       {
         success: false,
-        error: 'Department code must be 2-10 alphanumeric characters (A-Z, 0-9, _, -).',
+        error: 'At least one administrative scope (Maintenance or Academic) must be selected.',
+        code: 'INVALID_SCOPE',
+      },
+      400
+    );
+  }
+
+  const codeValidation = validateDepartmentCodeByScope(code, {
+    academic: isAcademic,
+    maintenance: isMaintenance,
+  });
+  if (!codeValidation.valid) {
+    return res.json(
+      {
+        success: false,
+        error: codeValidation.error || 'Invalid department code for selected administrative scope.',
         code: 'INVALID_CODE',
       },
       400
@@ -1306,17 +1327,6 @@ export async function handleCreateDepartment(
         success: false,
         error: 'A valid administrator email address is required.',
         code: 'INVALID_ADMIN_EMAIL',
-      },
-      400
-    );
-  }
-
-  if (!isMaintenance && !isAcademic) {
-    return res.json(
-      {
-        success: false,
-        error: 'At least one administrative scope (Maintenance or Academic) must be selected.',
-        code: 'INVALID_SCOPE',
       },
       400
     );
@@ -1340,7 +1350,10 @@ export async function handleCreateDepartment(
     }
 
     const canonicalMatch = INSTITUTIONAL_DEPARTMENTS.find(
-      (d) => d.code?.toUpperCase() === code || d.id.toUpperCase() === `DEPT_${code}`
+      (d) =>
+        getCanonicalDepartmentCode(d.id)?.toUpperCase() === code ||
+        d.code?.toUpperCase() === code ||
+        d.id.toUpperCase() === `DEPT_${code}`
     );
     if (canonicalMatch && canonicalMatch.is_active) {
       return res.json(
@@ -1525,7 +1538,12 @@ export async function handleUpdateDepartment(
   }
 
   const name = typeof data.name === 'string' ? data.name.trim() : undefined;
-  const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : undefined;
+  const code =
+    typeof data.code === 'number'
+      ? String(data.code).trim().toUpperCase()
+      : typeof data.code === 'string'
+      ? data.code.trim().toUpperCase()
+      : undefined;
   const adminEmail = typeof data.admin_email === 'string' ? data.admin_email.trim().toLowerCase() : undefined;
   const rawScopes = typeof data.scopes === 'object' && data.scopes !== null ? (data.scopes as Record<string, unknown>) : undefined;
   const isMaintenance = rawScopes !== undefined ? Boolean(rawScopes.maintenance) : undefined;
@@ -1679,9 +1697,28 @@ export async function handleUpdateDepartment(
 
     const now = new Date().toISOString();
     const updatedName = name ?? (existingDoc ? readStringField(existingDoc, 'name') : canonical?.name ?? '');
-    const updatedCode = code ?? (existingDoc ? readStringField(existingDoc, 'code') : canonical?.code ?? '');
+    const updatedCode =
+      code ??
+      (existingDoc ? readStringField(existingDoc, 'code') : canonical?.code ?? getCanonicalDepartmentCode(departmentId) ?? '');
     const updatedIsAcademic = isAcademic ?? (existingDoc ? (readBooleanField(existingDoc, 'is_academic') ?? canonical?.is_academic ?? false) : canonical?.is_academic ?? false);
     const updatedIsMaintenance = isMaintenance ?? (existingDoc ? (readBooleanField(existingDoc, 'is_maintenance') ?? canonical?.is_maintenance ?? true) : canonical?.is_maintenance ?? true);
+
+    if (code !== undefined || rawScopes !== undefined) {
+      const codeValidation = validateDepartmentCodeByScope(updatedCode, {
+        academic: updatedIsAcademic,
+        maintenance: updatedIsMaintenance,
+      });
+      if (!codeValidation.valid) {
+        return res.json(
+          {
+            success: false,
+            error: codeValidation.error || 'Invalid department code for selected administrative scope.',
+            code: 'INVALID_CODE',
+          },
+          400
+        );
+      }
+    }
 
     let savedDeptDoc: Models.Document;
     try {

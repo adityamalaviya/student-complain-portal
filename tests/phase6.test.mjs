@@ -8,6 +8,7 @@ import {
   INSTITUTIONAL_DEPARTMENTS,
   ENROLLMENT_CODE_MAPPINGS,
   resolveDepartment,
+  validateDepartmentCodeByScope,
 } from '../src/lib/utils/department.ts';
 import { calculateComplaintDelay } from '../src/lib/utils/delay.ts';
 import { normalizePhoneInput } from '../src/lib/utils/phone.ts';
@@ -2476,4 +2477,23 @@ test('Regression: Principal Grievance Overview supports custom departments and b
     'utf8'
   );
   assert.equal(profileSrc.includes("console.log('[get-profile]"), false);
+});
+
+test('Regression: Scope-based department code validation enforces integer for Academic and string for Maintenance-only', () => {
+  // Academic & Maintenance -> integer digits only
+  assert.equal(validateDepartmentCodeByScope('06', { academic: true, maintenance: true }).valid, true);
+  assert.equal(validateDepartmentCodeByScope('06', { academic: true, maintenance: true }).codeType, 'integer');
+  assert.equal(validateDepartmentCodeByScope('CIVIL', { academic: true, maintenance: true }).valid, false);
+  assert.equal(validateDepartmentCodeByScope('CSE01', { academic: true, maintenance: true }).valid, false);
+
+  // Academic-only -> integer digits only
+  assert.equal(validateDepartmentCodeByScope('19', { academic: true, maintenance: false }).valid, true);
+  assert.equal(validateDepartmentCodeByScope('MECH', { academic: true, maintenance: false }).valid, false);
+
+  // Maintenance-only -> non-numeric string only
+  assert.equal(validateDepartmentCodeByScope('WATER', { academic: false, maintenance: true }).valid, true);
+  assert.equal(validateDepartmentCodeByScope('WATER', { academic: false, maintenance: true }).codeType, 'string');
+  assert.equal(validateDepartmentCodeByScope('HOSTEL_1', { academic: false, maintenance: true }).valid, true);
+  assert.equal(validateDepartmentCodeByScope('06', { academic: false, maintenance: true }).valid, false);
+  assert.equal(validateDepartmentCodeByScope('123', { academic: false, maintenance: true }).valid, false);
 });

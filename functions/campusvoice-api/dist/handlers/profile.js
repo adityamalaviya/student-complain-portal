@@ -598,7 +598,10 @@ export async function handleListDepartments(context, deps) {
                     if (dbById.has(canDept.$id)) {
                         const docDept = dbById.get(canDept.$id);
                         if (docDept.is_active) {
-                            const code = docDept.code || canonicalCode || '';
+                            const hasValidScopeCode = docDept.is_academic
+                                ? Boolean(docDept.code && /^\d+$/.test(docDept.code))
+                                : Boolean(docDept.code && !/^\d+$/.test(docDept.code));
+                            const code = (hasValidScopeCode ? docDept.code : '') || canonicalCode || docDept.code || '';
                             const resolvedDept = {
                                 ...docDept,
                                 ...(code ? { code } : {}),
