@@ -128,8 +128,13 @@ export default function AuthCallbackPage(): React.ReactElement {
   };
 
   const handleReturnToSignIn = async (): Promise<void> => {
-    await signOut();
-    router.replace('/sign-in');
+    try {
+      await signOut();
+    } catch (err: unknown) {
+      console.warn('[auth-callback] Sign-out failed while returning to sign-in:', err);
+    } finally {
+      router.replace('/sign-in');
+    }
   };
 
   return (

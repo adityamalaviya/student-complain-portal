@@ -25,6 +25,7 @@ import {
   EmptyState,
   ErrorState,
   PhoneChangeModal,
+  SignOutModal,
 } from '@/components';
 
 function statusMatchesFilter(
@@ -65,6 +66,7 @@ export default function StudentDashboardPage(): React.ReactElement {
   const [isLoadingFeed, setIsLoadingFeed] = useState<boolean>(true);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [isPhoneModalOpen, setIsPhoneModalOpen] = useState<boolean>(false);
+  const [isSignOutModalOpen, setIsSignOutModalOpen] = useState<boolean>(false);
   const fetchSeqRef = useRef<number>(0);
 
   useEffect(() => {
@@ -215,13 +217,18 @@ export default function StudentDashboardPage(): React.ReactElement {
           <div className="flex justify-center">
             <button
               type="button"
-              onClick={() => void signOutUser()}
+              onClick={() => setIsSignOutModalOpen(true)}
               className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 transition hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-800"
             >
               Sign Out
             </button>
           </div>
         </div>
+        <SignOutModal
+          isOpen={isSignOutModalOpen}
+          onClose={() => setIsSignOutModalOpen(false)}
+          onConfirm={signOutUser}
+        />
       </div>
     );
   }
@@ -304,7 +311,7 @@ export default function StudentDashboardPage(): React.ReactElement {
 
               <button
                 type="button"
-                onClick={signOutUser}
+                onClick={() => setIsSignOutModalOpen(true)}
                 title="Sign Out"
                 aria-label="Sign Out"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-red-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-400"
@@ -422,6 +429,15 @@ export default function StudentDashboardPage(): React.ReactElement {
           }}
         />
       )}
+
+      {/* Sign Out Warning Modal */}
+      <SignOutModal
+        isOpen={isSignOutModalOpen}
+        onClose={() => setIsSignOutModalOpen(false)}
+        onConfirm={signOutUser}
+        roleLabel="Student"
+        userName={profile.name}
+      />
     </div>
   );
 }

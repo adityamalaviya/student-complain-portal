@@ -350,3 +350,59 @@ export function groupAdminAssignments(
 
   return Array.from(groups.values());
 }
+
+const MISSING_SESSION_ERROR_TYPES = new Set<string>([
+  'general_unauthorized_scope',
+  'user_session_not_found',
+]);
+
+export function isMissingSessionError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { code?: unknown; type?: unknown };
+  if (candidate.code === 401) {
+    return true;
+  }
+  if (typeof candidate.type === 'string' && MISSING_SESSION_ERROR_TYPES.has(candidate.type)) {
+    return true;
+  }
+  return false;
+}
+
+export async function performSignOut(
+  deleteCurrentSession: () => Promise<unknown>,
+  clearJwt: () => void,
+  onMissingSession?: (err: unknown) => void
+): Promise<void> {
+  try {
+    await deleteCurrentSession();
+    clearJwt();
+  } catch (err: unknown) {
+    if (isMissingSessionError(err)) {
+      clearJwt();
+      onMissingSession?.(err);
+      return;
+    }
+    throw err;
+  }
+}
+
+export function formatSignOutAccountDescription(
+  roleLabel?: string,
+  userName?: string
+): string {
+  const normalizedRole = roleLabel?.trim() || '';
+  const normalizedName = userName?.trim() || '';
+  const isDuplicateLabel =
+    normalizedRole.length > 0 &&
+    normalizedName.length > 0 &&
+    normalizedRole.toLowerCase() === normalizedName.toLowerCase();
+
+  if (normalizedRole) {
+    return normalizedName && !isDuplicateLabel
+      ? `your ${normalizedRole} account (${normalizedName})`
+      : `your ${normalizedRole} account`;
+  }
+  return normalizedName ? `your account (${normalizedName})` : 'your CampusVoice account';
+}

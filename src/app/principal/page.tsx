@@ -29,6 +29,7 @@ import {
   PrincipalAuditTrailTab,
   CreateEditDepartmentModal,
   IssueWarningModal,
+  SignOutModal,
 } from '@/components';
 
 export default function PrincipalDashboardPage(): React.ReactElement {
@@ -76,6 +77,7 @@ export default function PrincipalDashboardPage(): React.ReactElement {
   const [isLoadingAudit, setIsLoadingAudit] = useState<boolean>(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [auditActionFilter, setAuditActionFilter] = useState<string>('all');
+  const [isSignOutModalOpen, setIsSignOutModalOpen] = useState<boolean>(false);
 
   // Fetch Dashboard Metrics & Delayed Grievances
   const fetchDashboardData = useCallback(async (): Promise<void> => {
@@ -286,8 +288,9 @@ export default function PrincipalDashboardPage(): React.ReactElement {
 
             <button
               type="button"
-              onClick={signOutUser}
+              onClick={() => setIsSignOutModalOpen(true)}
               title="Sign Out"
+              aria-label="Sign Out"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-red-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-red-400"
             >
               <SignOut size={15} weight="bold" />
@@ -429,6 +432,15 @@ export default function PrincipalDashboardPage(): React.ReactElement {
           onSuccess={fetchDashboardData}
         />
       )}
+
+      {/* Sign Out Warning Modal */}
+      <SignOutModal
+        isOpen={isSignOutModalOpen}
+        onClose={() => setIsSignOutModalOpen(false)}
+        onConfirm={signOutUser}
+        roleLabel="Principal"
+        userName={profile?.name}
+      />
 
       {/* Footer */}
       <footer className="mt-auto border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
