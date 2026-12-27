@@ -1495,14 +1495,47 @@ test('Department CRUD: handleCreateDepartment security, validation, multi-scope 
   assert.equal(principalReassignCtx.getResponse().statusCode, 409);
   assert.equal(principalReassignCtx.getResponse().body.code, 'CANNOT_REASSIGN_PRINCIPAL');
 
-  // 10. Happy path: creates department with both Maintenance and Academic scopes
+  // 9b. Scope-based code validation:
+  // Academic scope (both or academic-only) must reject text string code ('ROBO')
+  const academicStringCodeCtx = createMockContext();
+  await handleCreateDepartment(
+    academicStringCodeCtx.context,
+    principalCaller,
+    {
+      name: 'Robotics Engineering',
+      code: 'ROBO',
+      admin_email: 'robo.admin@college.edu',
+      scopes: { maintenance: true, academic: true },
+    },
+    { databases }
+  );
+  assert.equal(academicStringCodeCtx.getResponse().statusCode, 400);
+  assert.equal(academicStringCodeCtx.getResponse().body.code, 'INVALID_CODE');
+
+  // Maintenance-only scope must reject pure integer code ('25')
+  const maintIntCodeCtx = createMockContext();
+  await handleCreateDepartment(
+    maintIntCodeCtx.context,
+    principalCaller,
+    {
+      name: 'Campus Hostel',
+      code: '25',
+      admin_email: 'hostel.admin@college.edu',
+      scopes: { maintenance: true, academic: false },
+    },
+    { databases }
+  );
+  assert.equal(maintIntCodeCtx.getResponse().statusCode, 400);
+  assert.equal(maintIntCodeCtx.getResponse().body.code, 'INVALID_CODE');
+
+  // 10. Happy path: creates department with both Maintenance and Academic scopes using integer code '25'
   const happyCtx = createMockContext();
   await handleCreateDepartment(
     happyCtx.context,
     principalCaller,
     {
       name: 'Robotics Engineering',
-      code: 'ROBO',
+      code: '25',
       admin_email: 'robo.admin@college.edu',
       scopes: { maintenance: true, academic: true },
     },
@@ -1518,7 +1551,7 @@ test('Department CRUD: handleCreateDepartment security, validation, multi-scope 
   };
   assert.equal(happyBody.success, true);
   assert.equal(happyBody.data.department.name, 'Robotics Engineering');
-  assert.equal(happyBody.data.department.code, 'ROBO');
+  assert.equal(happyBody.data.department.code, '25');
   assert.equal(happyBody.data.department.is_academic, true);
   assert.equal(happyBody.data.department.is_maintenance, true);
   assert.equal(happyBody.data.department.is_active, true);
@@ -1526,10 +1559,34 @@ test('Department CRUD: handleCreateDepartment security, validation, multi-scope 
 
   // Verify created department in DB
   const deptDocs = collections.get('departments') || [];
-  const createdDept = deptDocs.find((d) => d.code === 'ROBO');
+  const createdDept = deptDocs.find((d) => d.code === '25');
   assert.ok(createdDept);
   assert.equal(createdDept.name, 'Robotics Engineering');
   assert.equal(createdDept.is_active, true);
+
+  // 10b. Happy path: creates Maintenance-only department with string code 'HOSTEL'
+  const maintHappyCtx = createMockContext();
+  await handleCreateDepartment(
+    maintHappyCtx.context,
+    principalCaller,
+    {
+      name: 'Hostel Maintenance',
+      code: 'HOSTEL',
+      admin_email: 'hostel.admin@college.edu',
+      scopes: { maintenance: true, academic: false },
+    },
+    { databases }
+  );
+  assert.equal(maintHappyCtx.getResponse().statusCode, 201);
+  const maintHappyBody = maintHappyCtx.getResponse().body as {
+    success: boolean;
+    data: {
+      department: { $id: string; name: string; code: string; is_academic: boolean; is_maintenance: boolean };
+    };
+  };
+  assert.equal(maintHappyBody.data.department.code, 'HOSTEL');
+  assert.equal(maintHappyBody.data.department.is_academic, false);
+  assert.equal(maintHappyBody.data.department.is_maintenance, true);
 
   // Verify created admin assignments in DB: 2 active docs (maintenance & academic)
   const adminDocs = collections.get('department_admins') || [];
@@ -1717,6 +1774,37 @@ test('Department CRUD: handleUpdateDepartment security, validation, scope toggli
   );
   assert.equal(sanitAcademicCtx.getResponse().statusCode, 400);
   assert.equal(sanitAcademicCtx.getResponse().body.code, 'INVALID_SCOPE');
+
+  // 4d. Scope-based code validation in update-department:
+  // Cannot assign string code when Academic scope is enabled
+  const updateAcadStringCtx = createMockContext();
+  await handleUpdateDepartment(
+    updateAcadStringCtx.context,
+    principalCaller,
+    {
+      department_id: 'dept_ai',
+      code: 'AINEW',
+      scopes: { maintenance: true, academic: true },
+    },
+    { databases }
+  );
+  assert.equal(updateAcadStringCtx.getResponse().statusCode, 400);
+  assert.equal(updateAcadStringCtx.getResponse().body.code, 'INVALID_CODE');
+
+  // Cannot assign integer code when Maintenance-only scope is selected
+  const updateMaintIntCtx = createMockContext();
+  await handleUpdateDepartment(
+    updateMaintIntCtx.context,
+    principalCaller,
+    {
+      department_id: 'dept_ai',
+      code: '29',
+      scopes: { maintenance: true, academic: false },
+    },
+    { databases }
+  );
+  assert.equal(updateMaintIntCtx.getResponse().statusCode, 400);
+  assert.equal(updateMaintIntCtx.getResponse().body.code, 'INVALID_CODE');
 
   // 5. Happy path: update name, code, toggle academic scope off (only maintenance remains)
   const updateCtx = createMockContext();

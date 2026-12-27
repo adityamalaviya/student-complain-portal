@@ -132,18 +132,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   }, []);
 
   const handleSignOut = useCallback(async (): Promise<void> => {
-    setLoading(true);
-    try {
-      await signOut();
-      if (isMountedRef.current) {
-        setUser(null);
-        setProfile(null);
-        setError(null);
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setLoading(false);
-      }
+    await signOut();
+    if (isMountedRef.current) {
+      setUser(null);
+      setProfile(null);
+      setError(null);
     }
   }, []);
 

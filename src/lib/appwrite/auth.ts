@@ -1,5 +1,6 @@
 import { OAuthProvider, Models } from 'appwrite';
 import { account } from './client';
+import { performSignOut } from '../utils/stateMachines';
 
 export type AppwriteUser = Models.User<Models.Preferences>;
 
@@ -43,13 +44,11 @@ export function clearCachedJWT(): void {
 }
 
 export async function signOut(): Promise<void> {
-  clearCachedJWT();
-  try {
-    await account.deleteSession('current');
-  } catch (err) {
-    // If session already missing, ignore
-    console.warn('[auth] Sign-out warning:', err);
-  }
+  await performSignOut(
+    () => account.deleteSession('current'),
+    clearCachedJWT,
+    (err) => console.warn('[auth] Session already missing during sign-out:', err)
+  );
 }
 
 export async function getCurrentUser(): Promise<AppwriteUser | null> {
